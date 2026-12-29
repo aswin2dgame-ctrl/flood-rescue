@@ -23,6 +23,7 @@
   // Game state
   const state = {
     mode: "title", // "title" | "playing" | "gameover"
+    level: 1,
     score: 0,
     rescued: 0,
     lives: 3,
@@ -135,6 +136,7 @@
 
   function startGame() {
     state.mode = "playing";
+    state.level = 1;
     state.score = 0;
     state.rescued = 0;
     state.lives = 3;
@@ -936,26 +938,70 @@
     }
   }
 
+  function formatTime(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mins = String(Math.floor(total / 60)).padStart(2, "0");
+    const secs = String(total % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
   function drawHUD() {
     const isFull = player.carrying >= player.capacity;
-    ctx.fillStyle = "rgba(11, 22, 34, 0.78)";
-    ctx.fillRect(160, 18, 610, 46);
+    const remaining = survivors.length + player.carrying;
+    const hudX = 160;
+    const hudY = 16;
+    const hudW = CANVAS_WIDTH - hudX - 18;
+    const hudH = 52;
 
-    ctx.fillStyle = "#f0f6fc";
-    ctx.font = "bold 20px Segoe UI, sans-serif";
+    // Clean translucent top bar
+    ctx.save();
+    ctx.fillStyle = "rgba(11, 22, 34, 0.84)";
+    ctx.strokeStyle = "rgba(148, 197, 232, 0.35)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(hudX, hudY, hudW, hudH, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    const items = [
+      { label: "LEVEL", value: `${state.level}`, color: "#9ad1f5", w: 105 },
+      { label: "RESCUED", value: `${state.rescued}`, color: "#6ee7b7", w: 135 },
+      { label: "REMAINING", value: `${remaining}`, color: "#fcd34d", w: 145 },
+      {
+        label: "BOAT",
+        value: `${player.carrying}/${player.capacity}${isFull ? " FULL" : ""}`,
+        color: isFull ? "#fbbf24" : "#f0f6fc",
+        w: 155,
+      },
+      { label: "SCORE", value: `${state.score}`, color: "#f0f6fc", w: 150 },
+      { label: "TIME", value: formatTime(state.time), color: "#f0f6fc", w: 130 },
+      { label: "LIVES", value: `${state.lives}`, color: state.lives <= 1 ? "#f87171" : "#f0f6fc", w: 110 },
+    ];
+
+    let x = hudX + 18;
     ctx.textAlign = "left";
-    ctx.fillText(`Score: ${state.score}`, 178, 48);
-    ctx.fillText(`Rescued: ${state.rescued}`, 318, 48);
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      ctx.fillStyle = "rgba(203, 213, 225, 0.78)";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.fillText(item.label, x, hudY + 19);
 
-    ctx.fillStyle = isFull ? "#fbbf24" : "#f0f6fc";
-    ctx.fillText(
-      `Passengers: ${player.carrying}/${player.capacity}${isFull ? " (FULL)" : ""}`,
-      462,
-      48
-    );
+      ctx.fillStyle = item.color;
+      ctx.font = "bold 19px Segoe UI, sans-serif";
+      ctx.fillText(item.value, x, hudY + 41);
 
-    ctx.fillStyle = "#f0f6fc";
-    ctx.fillText(`Lives: ${state.lives}`, 682, 48);
+      x += item.w;
+      if (i < items.length - 1) {
+        ctx.strokeStyle = "rgba(148, 197, 232, 0.2)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x - 16, hudY + 10);
+        ctx.lineTo(x - 16, hudY + hudH - 10);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
   }
 
   function drawOverlay(title, subtitle, prompt) {

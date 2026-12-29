@@ -96,7 +96,7 @@
     capacity: 3,
     fuel: 100,
     maxFuel: 100,
-    fuelBurnRate: 4.5,
+    fuelBurnRate: 2.8,
     fullMsgCooldown: 0,
   };
 
@@ -1253,11 +1253,15 @@
     const hudW = CANVAS_WIDTH - hudX - 18;
     const hudH = 52;
 
-    // Clean translucent top bar
+    // Clean translucent top bar with subtle pulse feedback on score/rescue events
+    const pulseScale = 1 + hudPulse * 0.015;
     ctx.save();
-    ctx.fillStyle = "rgba(11, 22, 34, 0.84)";
-    ctx.strokeStyle = "rgba(148, 197, 232, 0.35)";
-    ctx.lineWidth = 1.5;
+    ctx.translate(hudX + hudW / 2, hudY + hudH / 2);
+    ctx.scale(pulseScale, pulseScale);
+    ctx.translate(-(hudX + hudW / 2), -(hudY + hudH / 2));
+    ctx.fillStyle = "rgba(11, 22, 34, 0.86)";
+    ctx.strokeStyle = hudPulse > 0.1 ? "rgba(110, 231, 183, 0.65)" : "rgba(148, 197, 232, 0.35)";
+    ctx.lineWidth = hudPulse > 0.1 ? 2 : 1.5;
     ctx.beginPath();
     ctx.roundRect(hudX, hudY, hudW, hudH, 10);
     ctx.fill();

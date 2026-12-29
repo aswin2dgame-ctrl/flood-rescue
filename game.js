@@ -61,6 +61,8 @@
     gameOverReason: "", // "time" | "lives"
     spawnTimer: 0,
     debrisTimer: 0,
+    timePenaltyTimer: 0,
+    lastBonusText: "",
     lastTimestamp: 0,
     hitCooldown: 0,
   };
@@ -80,6 +82,9 @@
     wakeTimer: 0,
     carrying: 0,
     capacity: 3,
+    fuel: 100,
+    maxFuel: 100,
+    fuelBurnRate: 4.5,
     fullMsgCooldown: 0,
   };
 
@@ -220,6 +225,8 @@
     state.time = 0;
     state.transitionTimer = 0;
     state.gameOverReason = "";
+    state.timePenaltyTimer = 0;
+    state.lastBonusText = "";
     state.hitCooldown = 0;
 
     player.x = 200;
@@ -229,6 +236,7 @@
     player.angle = 0;
     player.wakeTimer = 0;
     player.carrying = 0;
+    player.fuel = player.maxFuel;
 
     survivors = [];
     debrisList = [];
@@ -467,8 +475,13 @@
       return;
     }
 
-    // Countdown level timer
+    // Countdown level timer & small deduction for wasted time
     state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+    state.timePenaltyTimer += dt;
+    if (state.timePenaltyTimer >= 2) {
+      state.timePenaltyTimer -= 2;
+      state.score = Math.max(0, state.score - 5);
+    }
     if (state.timeRemaining <= 0 && (survivors.length > 0 || player.carrying > 0)) {
       state.gameOverReason = "time";
       state.mode = "gameover";
@@ -496,6 +509,14 @@
       iy /= length;
       player.vx += ix * player.accel * dt;
       player.vy += iy * player.accel * dt;
+
+      // Consume fuel strictly on movement input
+      player.fuel = Math.max(0, player.fuel - player.fuelBurnRate * dt);
+      if (player.fuel <= 0 && (survivors.length > 0 || player.carrying > 0)) {
+        state.gameOverReason = "fuel";
+        state.mode = "gameover";
+        return;
+      }
     }
 
     // Apply water drag
@@ -622,10 +643,11 @@
         if (player.carrying < player.capacity) {
           survivors.splice(i, 1);
           player.carrying += 1;
+          state.score += 25;
           floatingMessages.push({
             x: player.x,
             y: player.y - 34,
-            text: player.carrying === player.capacity ? "BOAT FULL! UNLOAD AT SHELTER" : "RESIDENT ON BOARD!",
+            text: player.carrying === player.capacity ? "BOAT FULL! (+25)" : "ON BOARD! (+25)",
             color: player.carrying === player.capacity ? "#fbbf24" : "#6ee7b7",
             life: 1.3,
             maxLife: 1.3,
@@ -651,22 +673,26 @@
       player.y <= 500;
     if (player.carrying > 0 && atSafeDock) {
       const dropped = player.carrying;
-      const points = dropped * 100;
+      const fullBoatBonus = dropped === player.capacity ? 50 : 0;
+      const points = dropped * 100 + fullBoatBonus;
       player.carrying = 0;
       state.rescued += dropped;
       state.score += points;
       floatingMessages.push({
         x: player.x + 30,
         y: player.y - 36,
-        text: `SAVED ${dropped}! +${points}`,
+        text: fullBoatBonus > 0 ? `DELIVERED ${dropped}! +${points} (FULL BONUS)` : `DELIVERED ${dropped}! +${points}`,
         color: "#f4c95d",
-        life: 1.4,
-        maxLife: 1.4,
+        life: 1.5,
+        maxLife: 1.5,
       });
 
-      // Check level completion
+      // Check level completion & award fast completion + fuel efficiency bonuses
       if (survivors.length === 0 && player.carrying === 0) {
-        state.score += Math.floor(state.timeRemaining) * 5;
+        const timeBonus = Math.floor(state.timeRemaining) * 10;
+        const fuelBonus = Math.floor(player.fuel) * 5;
+        state.score += timeBonus + fuelBonus;
+        state.lastBonusText = `Time Bonus +${timeBonus}  •  Fuel Bonus +${fuelBonus}`;
         if (state.level === 1) {
           state.mode = "transition";
           state.transitionTimer = 2.6;
@@ -1126,24 +1152,31 @@
     ctx.fill();
     ctx.stroke();
 
+    const fuelPct = Math.ceil((player.fuel / player.maxFuel) * 100);
     const items = [
-      { label: "LEVEL", value: `${state.level}`, color: "#9ad1f5", w: 105 },
-      { label: "RESCUED", value: `${state.rescued}`, color: "#6ee7b7", w: 135 },
-      { label: "REMAINING", value: `${remaining}`, color: "#fcd34d", w: 145 },
+      { label: "LEVEL", value: `${state.level}`, color: "#9ad1f5", w: 92 },
+      { label: "RESCUED", value: `${state.rescued}`, color: "#6ee7b7", w: 120 },
+      { label: "REMAINING", value: `${remaining}`, color: "#fcd34d", w: 128 },
       {
         label: "BOAT",
         value: `${player.carrying}/${player.capacity}${isFull ? " FULL" : ""}`,
         color: isFull ? "#fbbf24" : "#f0f6fc",
-        w: 155,
+        w: 145,
       },
-      { label: "SCORE", value: `${state.score}`, color: "#f0f6fc", w: 150 },
+      {
+        label: "FUEL",
+        value: `${fuelPct}%`,
+        color: fuelPct <= 18 ? "#f87171" : fuelPct <= 35 ? "#fbbf24" : "#6ee7b7",
+        w: 108,
+      },
+      { label: "SCORE", value: `${state.score}`, color: "#f0f6fc", w: 132 },
       {
         label: "TIME",
         value: formatTime(state.timeRemaining),
         color: state.timeRemaining <= 10 ? "#f87171" : state.timeRemaining <= 20 ? "#fbbf24" : "#f0f6fc",
-        w: 130,
+        w: 118,
       },
-      { label: "LIVES", value: `${state.lives}`, color: state.lives <= 1 ? "#f87171" : "#f0f6fc", w: 110 },
+      { label: "LIVES", value: `${state.lives}`, color: state.lives <= 1 ? "#f87171" : "#f0f6fc", w: 95 },
     ];
 
     let x = hudX + 18;
@@ -1291,10 +1324,12 @@
     ctx.fillStyle = "#e2e8f0";
     ctx.font = "19px Segoe UI, sans-serif";
     const subtitle = isWin
-      ? "Every stranded resident reached the shelter safely!"
+      ? (state.lastBonusText || "Every stranded resident reached the shelter safely!")
       : state.gameOverReason === "time"
         ? "Time ran out before everyone was rescued."
-        : "Your rescue boat took too much damage.";
+        : state.gameOverReason === "fuel"
+          ? "Your rescue boat ran out of fuel."
+          : "Your rescue boat took too much damage.";
     ctx.fillText(subtitle, CANVAS_WIDTH / 2, cardY + 102);
 
     // Stats grid
@@ -1415,7 +1450,7 @@
     } else if (state.mode === "transition") {
       drawOverlay(
         "LEVEL 1 COMPLETE!",
-        `Score: ${state.score}  •  Time Bonus Awarded`,
+        `${state.lastBonusText || "Great job!"}  •  Score: ${state.score}`,
         `Loading Level 2 in ${Math.max(1, Math.ceil(state.transitionTimer))}...  (Press ENTER to skip)`
       );
     } else if (state.mode === "levelcomplete") {

@@ -28,6 +28,8 @@
     rescued: 0,
     lives: 3,
     time: 0,
+    timeRemaining: 60,
+    gameOverReason: "", // "time" | "lives"
     spawnTimer: 0,
     debrisTimer: 0,
     lastTimestamp: 0,
@@ -141,6 +143,8 @@
     state.rescued = 0;
     state.lives = 3;
     state.time = 0;
+    state.timeRemaining = 60;
+    state.gameOverReason = "";
     state.spawnTimer = 0.5;
     state.debrisTimer = 1.0;
     state.hitCooldown = 0;
@@ -346,6 +350,14 @@
       return;
     }
 
+    // Countdown level timer
+    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+    if (state.timeRemaining <= 0 && (survivors.length > 0 || player.carrying > 0)) {
+      state.gameOverReason = "time";
+      state.mode = "gameover";
+      return;
+    }
+
     if (state.hitCooldown > 0) {
       state.hitCooldown = Math.max(0, state.hitCooldown - dt);
     }
@@ -542,6 +554,7 @@
         state.hitCooldown = 1.2;
 
         if (state.lives <= 0) {
+          state.gameOverReason = "lives";
           state.mode = "gameover";
         }
       }
@@ -974,7 +987,12 @@
         w: 155,
       },
       { label: "SCORE", value: `${state.score}`, color: "#f0f6fc", w: 150 },
-      { label: "TIME", value: formatTime(state.time), color: "#f0f6fc", w: 130 },
+      {
+        label: "TIME",
+        value: formatTime(state.timeRemaining),
+        color: state.timeRemaining <= 10 ? "#f87171" : state.timeRemaining <= 20 ? "#fbbf24" : "#f0f6fc",
+        w: 130,
+      },
       { label: "LIVES", value: `${state.lives}`, color: state.lives <= 1 ? "#f87171" : "#f0f6fc", w: 110 },
     ];
 
@@ -1045,9 +1063,13 @@
         "Press ENTER or SPACE to Start"
       );
     } else if (state.mode === "gameover") {
+      const reasonText =
+        state.gameOverReason === "time"
+          ? "Time ran out before everyone was rescued."
+          : "Your rescue boat took too much damage.";
       drawOverlay(
         "GAME OVER",
-        `Final Score: ${state.score}  |  Survivors Rescued: ${state.rescued}`,
+        `${reasonText}  |  Score: ${state.score}  |  Rescued: ${state.rescued}`,
         "Press ENTER or SPACE to Play Again"
       );
     }

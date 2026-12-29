@@ -48,6 +48,7 @@
     wakeTimer: 0,
     carrying: 0,
     capacity: 3,
+    fullMsgCooldown: 0,
   };
 
   let wakeParticles = [];
@@ -346,6 +347,9 @@
     if (state.hitCooldown > 0) {
       state.hitCooldown = Math.max(0, state.hitCooldown - dt);
     }
+    if (player.fullMsgCooldown > 0) {
+      player.fullMsgCooldown = Math.max(0, player.fullMsgCooldown - dt);
+    }
 
     // Smooth player movement with acceleration and water drag
     let ix = 0;
@@ -468,10 +472,20 @@
           floatingMessages.push({
             x: player.x,
             y: player.y - 34,
-            text: player.carrying === player.capacity ? "BOAT FULL! HEAD TO SAFE LAND" : "RESIDENT ON BOARD!",
-            color: "#6ee7b7",
-            life: 1.2,
-            maxLife: 1.2,
+            text: player.carrying === player.capacity ? "BOAT FULL! UNLOAD AT SHELTER" : "RESIDENT ON BOARD!",
+            color: player.carrying === player.capacity ? "#fbbf24" : "#6ee7b7",
+            life: 1.3,
+            maxLife: 1.3,
+          });
+        } else if (player.fullMsgCooldown <= 0) {
+          player.fullMsgCooldown = 1.2;
+          floatingMessages.push({
+            x: player.x,
+            y: player.y - 34,
+            text: "BOAT FULL! UNLOAD FIRST",
+            color: "#f87171",
+            life: 1.1,
+            maxLife: 1.1,
           });
         }
       }
@@ -923,16 +937,25 @@
   }
 
   function drawHUD() {
-    ctx.fillStyle = "rgba(11, 22, 34, 0.72)";
-    ctx.fillRect(160, 18, 560, 46);
+    const isFull = player.carrying >= player.capacity;
+    ctx.fillStyle = "rgba(11, 22, 34, 0.78)";
+    ctx.fillRect(160, 18, 610, 46);
 
     ctx.fillStyle = "#f0f6fc";
     ctx.font = "bold 20px Segoe UI, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(`Score: ${state.score}`, 178, 48);
     ctx.fillText(`Rescued: ${state.rescued}`, 318, 48);
-    ctx.fillText(`On Board: ${player.carrying}/${player.capacity}`, 468, 48);
-    ctx.fillText(`Lives: ${state.lives}`, 630, 48);
+
+    ctx.fillStyle = isFull ? "#fbbf24" : "#f0f6fc";
+    ctx.fillText(
+      `Passengers: ${player.carrying}/${player.capacity}${isFull ? " (FULL)" : ""}`,
+      462,
+      48
+    );
+
+    ctx.fillStyle = "#f0f6fc";
+    ctx.fillText(`Lives: ${state.lives}`, 682, 48);
   }
 
   function drawOverlay(title, subtitle, prompt) {

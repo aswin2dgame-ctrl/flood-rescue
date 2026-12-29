@@ -8,6 +8,18 @@
   const ctx = canvas.getContext("2d");
   const restartBtn = document.getElementById("restartBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
+  const muteBtn = document.getElementById("muteBtn");
+  const sound = window.GameSound || null;
+  let lastWarningSecond = -1;
+  let boatSoundCooldown = 0;
+
+  if (muteBtn && sound) {
+    muteBtn.addEventListener("click", () => {
+      const isMuted = sound.toggleMute();
+      muteBtn.textContent = isMuted ? "Sound: OFF" : "Sound: ON";
+      muteBtn.blur();
+    });
+  }
 
   function syncButtons() {
     if (restartBtn) {
@@ -247,6 +259,12 @@
     state.timePenaltyTimer = 0;
     state.lastBonusText = "";
     state.hitCooldown = 0;
+    lastWarningSecond = -1;
+    boatSoundCooldown = 0;
+    if (sound) {
+      sound.unlock();
+      sound.startMusic();
+    }
 
     player.x = 200;
     player.y = CANVAS_HEIGHT / 2;
@@ -503,9 +521,17 @@
       state.timePenaltyTimer -= 2;
       state.score = Math.max(0, state.score - 5);
     }
+    if (state.timeRemaining <= 10 && state.timeRemaining > 0) {
+      const sec = Math.ceil(state.timeRemaining);
+      if (sec !== lastWarningSecond) {
+        lastWarningSecond = sec;
+        if (sound) sound.warning();
+      }
+    }
     if (state.timeRemaining <= 0 && (survivors.length > 0 || player.carrying > 0)) {
       state.gameOverReason = "time";
       state.mode = "gameover";
+      if (sound) sound.lose();
       return;
     }
 
@@ -533,9 +559,15 @@
 
       // Consume fuel strictly on movement input
       player.fuel = Math.max(0, player.fuel - player.fuelBurnRate * dt);
+      boatSoundCooldown -= dt;
+      if (boatSoundCooldown <= 0) {
+        boatSoundCooldown = 0.12;
+        if (sound) sound.boatMove();
+      }
       if (player.fuel <= 0 && (survivors.length > 0 || player.carrying > 0)) {
         state.gameOverReason = "fuel";
         state.mode = "gameover";
+        if (sound) sound.lose();
         return;
       }
     }
@@ -586,6 +618,7 @@
         if (!sw.active && Math.hypot(player.x - sw.x, player.y - sw.y) < sw.r + playerRadius + 4) {
           sw.active = true;
           spawnBurst(sw.x, sw.y, "#6ee7b7", 14, 150, 5);
+          if (sound) sound.switchOpen();
           floatingMessages.push({
             x: sw.x,
             y: sw.y - 26,
@@ -685,6 +718,7 @@
           state.score += 25;
           hudPulse = 1;
           spawnBurst(s.x, s.y, "#ffd166", 12, 125, 4.5);
+          if (sound) sound.pickup();
           floatingMessages.push({
             x: player.x,
             y: player.y - 34,
@@ -722,6 +756,7 @@
       hudPulse = 1;
       spawnBurst(player.x, player.y, "#6ee7b7", 16, 155, 5);
       spawnBurst(safeZone.width - 6, 360, "#f4c95d", 10, 110, 4);
+      if (sound) sound.delivery();
       floatingMessages.push({
         x: player.x + 30,
         y: player.y - 36,
@@ -740,8 +775,10 @@
         if (state.level === 1) {
           state.mode = "transition";
           state.transitionTimer = 2.6;
+          if (sound) sound.win();
         } else {
           state.mode = "levelcomplete";
+          if (sound) sound.win();
         }
       }
     }
@@ -774,10 +811,12 @@
         state.hitCooldown = 1.2;
         hudPulse = 1;
         spawnBurst(player.x, player.y, "#f87171", 14, 150, 5);
+        if (sound) sound.hit();
 
         if (state.lives <= 0) {
           state.gameOverReason = "lives";
           state.mode = "gameover";
+          if (sound) sound.lose();
         }
       }
     }

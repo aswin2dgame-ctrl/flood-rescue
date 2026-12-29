@@ -43,13 +43,47 @@
     angle: 0,
   };
 
-  // Safe dock zone on the left
+  // Safe land & dock zone on the left
   const safeZone = {
     x: 0,
     y: 0,
-    width: 110,
+    width: 145,
     height: CANVAS_HEIGHT,
   };
+
+  // Flooded terrain patches (submerged sandbars / low ground)
+  const floodedTerrain = [
+    { x: 310, y: 150, rx: 115, ry: 68 },
+    { x: 640, y: 540, rx: 150, ry: 74 },
+    { x: 980, y: 210, rx: 120, ry: 80 },
+    { x: 1080, y: 520, rx: 95, ry: 60 },
+  ];
+
+  // Rescue zones (buoyed pickup areas near flooded structures)
+  const rescueZones = [
+    { id: "A", x: 350, y: 185, r: 58 },
+    { id: "B", x: 680, y: 515, r: 62 },
+    { id: "C", x: 1010, y: 245, r: 60 },
+  ];
+
+  // Damaged structures (half-submerged buildings)
+  const structures = [
+    { x: 255, y: 78, w: 96, h: 66, roof: "#8d493a", tilt: -0.04, damaged: true },
+    { x: 560, y: 530, w: 112, h: 74, roof: "#6c584c", tilt: 0.05, damaged: true },
+    { x: 930, y: 105, w: 108, h: 70, roof: "#7f5539", tilt: -0.03, damaged: true },
+    { x: 1045, y: 495, w: 84, h: 62, roof: "#5c677d", tilt: 0.06, damaged: true },
+  ];
+
+  // Static obstacles (fallen trees, rocks, submerged posts)
+  const staticObstacles = [
+    { type: "rock", x: 475, y: 310, r: 22 },
+    { type: "rock", x: 820, y: 375, r: 26 },
+    { type: "log", x: 520, y: 135, w: 72, h: 16, angle: 0.25 },
+    { type: "log", x: 865, y: 585, w: 80, h: 18, angle: -0.3 },
+    { type: "post", x: 235, y: 455, r: 10 },
+    { type: "post", x: 265, y: 495, r: 10 },
+    { type: "post", x: 1165, y: 350, r: 12 },
+  ];
 
   // Entity pools
   let survivors = [];
@@ -223,10 +257,10 @@
   }
 
   function drawWaterBackground() {
-    const gradient = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
-    gradient.addColorStop(0, "#174c70");
-    gradient.addColorStop(0.5, "#113a58");
-    gradient.addColorStop(1, "#0d2a42");
+    const gradient = ctx.createLinearGradient(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    gradient.addColorStop(0, "#1c5d85");
+    gradient.addColorStop(0.5, "#134263");
+    gradient.addColorStop(1, "#0d2b44");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
@@ -242,30 +276,180 @@
     }
   }
 
-  function drawSafeZone() {
-    ctx.fillStyle = "#5c4b3b";
-    ctx.fillRect(safeZone.x, safeZone.y, safeZone.width, safeZone.height);
+  function drawFloodedTerrain() {
+    for (const patch of floodedTerrain) {
+      // Shallow water ring
+      ctx.fillStyle = "rgba(66, 138, 168, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(patch.x, patch.y, patch.rx + 18, patch.ry + 14, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = "#7a6450";
-    for (let y = 0; y < CANVAS_HEIGHT; y += 64) {
-      ctx.fillRect(0, y, safeZone.width - 8, 56);
+      // Muddy submerged terrain
+      ctx.fillStyle = "rgba(92, 107, 87, 0.55)";
+      ctx.beginPath();
+      ctx.ellipse(patch.x, patch.y, patch.rx, patch.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Higher exposed patch
+      ctx.fillStyle = "rgba(122, 138, 102, 0.65)";
+      ctx.beginPath();
+      ctx.ellipse(patch.x - 10, patch.y - 6, patch.rx * 0.6, patch.ry * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawSafeZone() {
+    // Elevated safe land (grass + soil embankment)
+    ctx.fillStyle = "#3f6a3e";
+    ctx.fillRect(0, 0, safeZone.width - 28, safeZone.height);
+
+    // Concrete/road strip on safe land
+    ctx.fillStyle = "#4d565f";
+    ctx.fillRect(16, 0, 56, safeZone.height);
+    ctx.strokeStyle = "#d9c562";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([22, 18]);
+    ctx.beginPath();
+    ctx.moveTo(44, 0);
+    ctx.lineTo(44, safeZone.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Embankment shoreline edge
+    ctx.fillStyle = "#8a7a5c";
+    ctx.fillRect(safeZone.width - 30, 0, 14, safeZone.height);
+
+    // Wooden rescue dock
+    ctx.fillStyle = "#6e5239";
+    ctx.fillRect(safeZone.width - 18, 250, 42, 220);
+    ctx.strokeStyle = "#3e2c1d";
+    ctx.lineWidth = 2;
+    for (let y = 262; y < 465; y += 22) {
+      ctx.beginPath();
+      ctx.moveTo(safeZone.width - 18, y);
+      ctx.lineTo(safeZone.width + 24, y);
+      ctx.stroke();
     }
 
+    // Yellow safety line
     ctx.strokeStyle = "#f4c95d";
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(safeZone.width, 0);
-    ctx.lineTo(safeZone.width, CANVAS_HEIGHT);
+    ctx.moveTo(safeZone.width - 18, 0);
+    ctx.lineTo(safeZone.width - 18, safeZone.height);
     ctx.stroke();
 
     ctx.save();
-    ctx.translate(46, CANVAS_HEIGHT / 2);
+    ctx.translate(96, CANVAS_HEIGHT / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = "#f0f6fc";
     ctx.font = "bold 20px Segoe UI, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("SAFE DOCK", 0, 0);
+    ctx.fillText("SAFE LAND", 0, 0);
     ctx.restore();
+  }
+
+  function drawRescueZones() {
+    const pulse = 0.55 + Math.sin(state.time * 3.5) * 0.25;
+    for (const z of rescueZones) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(110, 231, 183, ${pulse})`;
+      ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#a7f3d0";
+      ctx.font = "bold 14px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`ZONE ${z.id}`, z.x, z.y + z.r + 16);
+      ctx.restore();
+    }
+  }
+
+  function drawDamagedStructures() {
+    for (const st of structures) {
+      ctx.save();
+      ctx.translate(st.x + st.w / 2, st.y + st.h / 2);
+      ctx.rotate(st.tilt);
+
+      // Shadow / water reflection
+      ctx.fillStyle = "rgba(6, 20, 34, 0.45)";
+      ctx.fillRect(-st.w / 2 + 6, -st.h / 2 + 8, st.w, st.h);
+
+      // Damaged roof body
+      ctx.fillStyle = st.roof;
+      ctx.fillRect(-st.w / 2, -st.h / 2, st.w, st.h);
+      ctx.strokeStyle = "#2b1d17";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-st.w / 2, -st.h / 2, st.w, st.h);
+
+      // Roof ridge line
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-st.w / 2 + 8, 0);
+      ctx.lineTo(st.w / 2 - 8, 0);
+      ctx.stroke();
+
+      // Cracks / hole indicating damage
+      if (st.damaged) {
+        ctx.fillStyle = "#1f2933";
+        ctx.beginPath();
+        ctx.moveTo(6, -12);
+        ctx.lineTo(24, -6);
+        ctx.lineTo(18, 12);
+        ctx.lineTo(2, 6);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+  }
+
+  function drawStaticObstacles() {
+    for (const obs of staticObstacles) {
+      ctx.save();
+      if (obs.type === "rock") {
+        // Water foam ring
+        ctx.strokeStyle = "rgba(210, 238, 255, 0.4)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(obs.x, obs.y, obs.r + 5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#5c6b73";
+        ctx.beginPath();
+        ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#7a8a93";
+        ctx.beginPath();
+        ctx.arc(obs.x - obs.r * 0.25, obs.y - obs.r * 0.25, obs.r * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (obs.type === "log") {
+        ctx.translate(obs.x, obs.y);
+        ctx.rotate(obs.angle);
+        ctx.fillStyle = "#6c4829";
+        ctx.fillRect(-obs.w / 2, -obs.h / 2, obs.w, obs.h);
+        ctx.strokeStyle = "#3e2716";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-obs.w / 2, -obs.h / 2, obs.w, obs.h);
+      } else if (obs.type === "post") {
+        ctx.fillStyle = "#4b382a";
+        ctx.beginPath();
+        ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#f4c95d";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   function drawSurvivors() {
@@ -360,7 +544,11 @@
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
     drawWaterBackground();
+    drawFloodedTerrain();
     drawSafeZone();
+    drawRescueZones();
+    drawDamagedStructures();
+    drawStaticObstacles();
     drawSurvivors();
     drawDebris();
     drawPlayer();

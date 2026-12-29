@@ -140,6 +140,35 @@
     { type: "post", x: 905, y: 255, r: 12 },
   ];
 
+  // Environmental switches & barriers for Level 2
+  const level2Switches = [
+    {
+      id: "S1",
+      label: "NORTH GATE",
+      x: 520,
+      y: 265,
+      r: 18,
+      active: false,
+      barrier: { x: 785, y: 155, w: 22, h: 175, openProgress: 0 },
+    },
+    {
+      id: "S2",
+      label: "SOUTH GATE",
+      x: 415,
+      y: 540,
+      r: 18,
+      active: false,
+      barrier: { x: 785, y: 560, w: 22, h: 190, openProgress: 0 },
+    },
+  ];
+
+  function resetLevel2Switches() {
+    for (const sw of level2Switches) {
+      sw.active = false;
+      sw.barrier.openProgress = 0;
+    }
+  }
+
   function getActiveObstacles() {
     return state.level >= 2 ? staticObstacles.concat(level2Obstacles) : staticObstacles;
   }
@@ -222,7 +251,8 @@
         { x: 640, y: 470, radius: 20, bobOffset: 2.8, waveSpeed: 4.2, pingTimer: 0.7 }
       );
     } else {
-      // Level 2: 8 residents across the map with extra obstacles & faster moving debris
+      // Level 2: 8 residents across the map with extra obstacles, switches & faster moving debris
+      resetLevel2Switches();
       state.timeRemaining = 85;
       state.debrisTimer = 1.2;
       state.spawnTimer = 999;
@@ -328,6 +358,15 @@
         resolveCircleVsCircle(obs.x, obs.y, obs.r);
       } else if (obs.type === "log") {
         resolveCircleVsOBB(obs.x, obs.y, obs.w, obs.h, obs.angle);
+      }
+    }
+
+    // Closed Level 2 barriers act as solid obstacles
+    if (state.level >= 2) {
+      for (const sw of level2Switches) {
+        if (sw.barrier.openProgress < 0.85) {
+          resolveCircleVsOBB(sw.barrier.x, sw.barrier.y, sw.barrier.w, sw.barrier.h, 0);
+        }
       }
     }
   }
@@ -481,6 +520,26 @@
 
     // Resolve solid collisions with buildings, flooded objects, and obstacles
     resolveSolidCollisions();
+
+    // Activate Level 2 environmental switches & animate barriers
+    if (state.level >= 2) {
+      for (const sw of level2Switches) {
+        if (!sw.active && Math.hypot(player.x - sw.x, player.y - sw.y) < sw.r + playerRadius + 4) {
+          sw.active = true;
+          floatingMessages.push({
+            x: sw.x,
+            y: sw.y - 26,
+            text: `${sw.label} OPENED!`,
+            color: "#6ee7b7",
+            life: 1.5,
+            maxLife: 1.5,
+          });
+        }
+        if (sw.active && sw.barrier.openProgress < 1) {
+          sw.barrier.openProgress = Math.min(1, sw.barrier.openProgress + dt * 1.8);
+        }
+      }
+    }
 
     // Smoothly rotate boat toward travel direction
     if (speed > 12) {
@@ -1277,6 +1336,58 @@
     ctx.restore();
   }
 
+  function drawLevel2Switches() {
+    if (state.level < 2) return;
+
+    const pulse = 0.65 + Math.sin(state.time * 5) * 0.35;
+    for (const sw of level2Switches) {
+      const b = sw.barrier;
+
+      // Dashed link line from switch to barrier
+      ctx.save();
+      ctx.strokeStyle = sw.active ? "rgba(110, 231, 183, 0.3)" : `rgba(251, 191, 36, ${pulse * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(sw.x, sw.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Barrier gate (fades and shrinks as it lowers)
+      const scale = 1 - b.openProgress;
+      if (scale > 0.05) {
+        ctx.fillStyle = "#b45309";
+        ctx.strokeStyle = "#fde68a";
+        ctx.lineWidth = 2.5;
+        ctx.globalAlpha = 0.45 + scale * 0.55;
+        const drawH = b.h * scale;
+        ctx.fillRect(b.x - b.w / 2, b.y - drawH / 2, b.w, drawH);
+        ctx.strokeRect(b.x - b.w / 2, b.y - drawH / 2, b.w, drawH);
+        ctx.globalAlpha = 1;
+      }
+
+      // Switch buoy pad
+      ctx.fillStyle = sw.active ? "#10b981" : "#f59e0b";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#0b1622";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(sw.active ? "ON" : "SW", sw.x, sw.y + 4);
+
+      ctx.fillStyle = sw.active ? "#a7f3d0" : "#fde68a";
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.fillText(sw.label, sw.x, sw.y + sw.r + 13);
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
@@ -1286,6 +1397,7 @@
     drawRescueZones();
     drawDamagedStructures();
     drawStaticObstacles();
+    drawLevel2Switches();
     drawSurvivors();
     drawDebris();
     drawWake();

@@ -154,6 +154,102 @@
     spawnSurvivor();
   }
 
+  const playerRadius = 22;
+
+  function resolveCircleVsCircle(cx, cy, cr) {
+    const dx = player.x - cx;
+    const dy = player.y - cy;
+    const dist = Math.hypot(dx, dy);
+    const minDist = playerRadius + cr;
+    if (dist < minDist) {
+      const nx = dist > 0.0001 ? dx / dist : 1;
+      const ny = dist > 0.0001 ? dy / dist : 0;
+      const overlap = minDist - dist;
+      player.x += nx * overlap;
+      player.y += ny * overlap;
+
+      const vn = player.vx * nx + player.vy * ny;
+      if (vn < 0) {
+        player.vx -= vn * nx;
+        player.vy -= vn * ny;
+      }
+    }
+  }
+
+  function resolveCircleVsOBB(cx, cy, w, h, angle) {
+    const cos = Math.cos(-angle);
+    const sin = Math.sin(-angle);
+    const dx = player.x - cx;
+    const dy = player.y - cy;
+
+    // Transform boat center into box local space
+    const localX = dx * cos - dy * sin;
+    const localY = dx * sin + dy * cos;
+
+    const hw = w / 2;
+    const hh = h / 2;
+    const closestX = Math.max(-hw, Math.min(hw, localX));
+    const closestY = Math.max(-hh, Math.min(hh, localY));
+
+    const distX = localX - closestX;
+    const distY = localY - closestY;
+    const dist = Math.hypot(distX, distY);
+
+    if (dist < playerRadius) {
+      let lnx = 0;
+      let lny = 0;
+      let overlap = 0;
+
+      if (dist > 0.0001) {
+        lnx = distX / dist;
+        lny = distY / dist;
+        overlap = playerRadius - dist;
+      } else {
+        // Center is inside box; push out along shallowest axis
+        const penX = hw - Math.abs(localX);
+        const penY = hh - Math.abs(localY);
+        if (penX < penY) {
+          lnx = localX >= 0 ? 1 : -1;
+          overlap = penX + playerRadius;
+        } else {
+          lny = localY >= 0 ? 1 : -1;
+          overlap = penY + playerRadius;
+        }
+      }
+
+      // Rotate normal back to world space
+      const wCos = Math.cos(angle);
+      const wSin = Math.sin(angle);
+      const nx = lnx * wCos - lny * wSin;
+      const ny = lnx * wSin + lny * wCos;
+
+      player.x += nx * overlap;
+      player.y += ny * overlap;
+
+      const vn = player.vx * nx + player.vy * ny;
+      if (vn < 0) {
+        player.vx -= vn * nx;
+        player.vy -= vn * ny;
+      }
+    }
+  }
+
+  function resolveSolidCollisions() {
+    // Damaged buildings / structures
+    for (const st of structures) {
+      resolveCircleVsOBB(st.x + st.w / 2, st.y + st.h / 2, st.w, st.h, st.tilt);
+    }
+
+    // Static flooded obstacles (rocks, logs, posts)
+    for (const obs of staticObstacles) {
+      if (obs.type === "rock" || obs.type === "post") {
+        resolveCircleVsCircle(obs.x, obs.y, obs.r);
+      } else if (obs.type === "log") {
+        resolveCircleVsOBB(obs.x, obs.y, obs.w, obs.h, obs.angle);
+      }
+    }
+  }
+
   function spawnSurvivor() {
     const radius = 20;
     survivors.push({
@@ -232,6 +328,9 @@
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
+    // Resolve solid collisions with buildings, flooded objects, and obstacles
+    resolveSolidCollisions();
+
     // Smoothly rotate boat toward travel direction
     if (speed > 12) {
       const targetAngle = Math.atan2(player.vy, player.vx);
@@ -241,22 +340,23 @@
       player.angle += diff * Math.min(1, dt * 10);
     }
 
-    // Stop cleanly at canvas boundaries
+    // Stop cleanly at canvas boundaries and safe land shoreline
     const halfW = player.width / 2;
     const halfH = player.height / 2;
-    if (player.x < halfW) {
-      player.x = halfW;
-      player.vx = 0;
+    const minWaterX = safeZone.width - 18 + playerRadius;
+    if (player.x < minWaterX) {
+      player.x = minWaterX;
+      if (player.vx < 0) player.vx = 0;
     } else if (player.x > CANVAS_WIDTH - halfW) {
       player.x = CANVAS_WIDTH - halfW;
-      player.vx = 0;
+      if (player.vx > 0) player.vx = 0;
     }
     if (player.y < halfH) {
       player.y = halfH;
-      player.vy = 0;
+      if (player.vy < 0) player.vy = 0;
     } else if (player.y > CANVAS_HEIGHT - halfH) {
       player.y = CANVAS_HEIGHT - halfH;
-      player.vy = 0;
+      if (player.vy > 0) player.vy = 0;
     }
 
     // Emit wake foam particles when moving

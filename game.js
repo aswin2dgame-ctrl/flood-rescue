@@ -128,6 +128,22 @@
     { type: "post", x: 1165, y: 350, r: 12 },
   ];
 
+  // Additional obstacles introduced in Level 2
+  const level2Obstacles = [
+    { type: "rock", x: 355, y: 430, r: 24 },
+    { type: "rock", x: 645, y: 240, r: 28 },
+    { type: "rock", x: 965, y: 420, r: 24 },
+    { type: "log", x: 745, y: 175, w: 86, h: 18, angle: -0.4 },
+    { type: "log", x: 470, y: 605, w: 84, h: 18, angle: 0.35 },
+    { type: "log", x: 1085, y: 255, w: 74, h: 16, angle: 0.55 },
+    { type: "post", x: 585, y: 395, r: 12 },
+    { type: "post", x: 905, y: 255, r: 12 },
+  ];
+
+  function getActiveObstacles() {
+    return state.level >= 2 ? staticObstacles.concat(level2Obstacles) : staticObstacles;
+  }
+
   // Entity pools
   let survivors = [];
   let debrisList = [];
@@ -206,11 +222,11 @@
         { x: 640, y: 470, radius: 20, bobOffset: 2.8, waveSpeed: 4.2, pingTimer: 0.7 }
       );
     } else {
-      // Level 2: 6 residents across the map with moving debris
-      state.timeRemaining = 75;
-      state.debrisTimer = 1.6;
+      // Level 2: 8 residents across the map with extra obstacles & faster moving debris
+      state.timeRemaining = 85;
+      state.debrisTimer = 1.2;
       state.spawnTimer = 999;
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 8; i++) {
         spawnSurvivor();
       }
     }
@@ -307,7 +323,7 @@
     }
 
     // Static flooded obstacles (rocks, logs, posts)
-    for (const obs of staticObstacles) {
+    for (const obs of getActiveObstacles()) {
       if (obs.type === "rock" || obs.type === "post") {
         resolveCircleVsCircle(obs.x, obs.y, obs.r);
       } else if (obs.type === "log") {
@@ -328,7 +344,7 @@
       }
     }
 
-    for (const obs of staticObstacles) {
+    for (const obs of getActiveObstacles()) {
       if (obs.type === "rock" || obs.type === "post") {
         if (Math.hypot(x - obs.x, y - obs.y) < obs.r + radius + 12) return false;
       } else if (obs.type === "log") {
@@ -845,7 +861,7 @@
   }
 
   function drawStaticObstacles() {
-    for (const obs of staticObstacles) {
+    for (const obs of getActiveObstacles()) {
       ctx.save();
       if (obs.type === "rock") {
         // Water foam ring

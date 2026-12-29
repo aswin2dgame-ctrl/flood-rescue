@@ -250,13 +250,63 @@
     }
   }
 
+  function isPointClear(x, y, radius) {
+    if (x < safeZone.width + radius + 16 || x > CANVAS_WIDTH - radius - 24) return false;
+    if (y < radius + 24 || y > CANVAS_HEIGHT - radius - 24) return false;
+
+    for (const st of structures) {
+      const cx = st.x + st.w / 2;
+      const cy = st.y + st.h / 2;
+      if (Math.hypot(x - cx, y - cy) < Math.hypot(st.w, st.h) / 2 + radius + 12) {
+        return false;
+      }
+    }
+
+    for (const obs of staticObstacles) {
+      if (obs.type === "rock" || obs.type === "post") {
+        if (Math.hypot(x - obs.x, y - obs.y) < obs.r + radius + 12) return false;
+      } else if (obs.type === "log") {
+        if (Math.hypot(x - obs.x, y - obs.y) < obs.w / 2 + radius + 12) return false;
+      }
+    }
+
+    return true;
+  }
+
   function spawnSurvivor() {
     const radius = 20;
+    let x = 0;
+    let y = 0;
+    let placed = false;
+
+    // Prefer spawning near rescue zones first
+    for (let attempt = 0; attempt < 25; attempt++) {
+      if (attempt < 12 && rescueZones.length > 0) {
+        const z = rescueZones[Math.floor(Math.random() * rescueZones.length)];
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.random() * (z.r - 12);
+        x = z.x + Math.cos(angle) * dist;
+        y = z.y + Math.sin(angle) * dist;
+      } else {
+        x = 240 + Math.random() * (CANVAS_WIDTH - 320);
+        y = 64 + Math.random() * (CANVAS_HEIGHT - 128);
+      }
+
+      if (isPointClear(x, y, radius)) {
+        placed = true;
+        break;
+      }
+    }
+
+    if (!placed) return;
+
     survivors.push({
-      x: 280 + Math.random() * (CANVAS_WIDTH - 360),
-      y: 70 + Math.random() * (CANVAS_HEIGHT - 140),
+      x,
+      y,
       radius,
       bobOffset: Math.random() * Math.PI * 2,
+      waveSpeed: 4 + Math.random() * 2.5,
+      pingTimer: Math.random() * 1.5,
     });
   }
 
@@ -401,11 +451,12 @@
       state.debrisTimer = Math.max(0.75, 1.8 - state.time * 0.015);
     }
 
-    // Check survivor rescues
+    // Check survivor rescues & update idle animation timers
     for (let i = survivors.length - 1; i >= 0; i--) {
       const s = survivors[i];
+      s.pingTimer = (s.pingTimer + dt * 0.9) % 1;
       const dist = Math.hypot(player.x - s.x, player.y - s.y);
-      if (dist < s.radius + 26) {
+      if (dist < s.radius + playerRadius + 10) {
         survivors.splice(i, 1);
         state.rescued += 1;
         state.score += 100;
@@ -636,11 +687,21 @@
     for (const s of survivors) {
       const bob = Math.sin(state.time * 4 + s.bobOffset) * 4;
       const drawY = s.y + bob;
+      const wave = Math.sin(state.time * s.waveSpeed + s.bobOffset);
 
+      // Expanding distress ripple ring
+      const pingR = s.radius + s.pingTimer * 28;
+      const pingAlpha = (1 - s.pingTimer) * 0.55;
+      ctx.strokeStyle = `rgba(255, 195, 113, ${pingAlpha})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(s.x, drawY, pingR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Draw survivor sprite or fallback
       if (assets.survivor.complete && assets.survivor.naturalWidth > 0) {
         ctx.drawImage(assets.survivor, s.x - 22, drawY - 22, 44, 44);
       } else {
-        // Fallback placeholder circle
         ctx.fillStyle = "#ff8c42";
         ctx.beginPath();
         ctx.arc(s.x, drawY, s.radius, 0, Math.PI * 2);
@@ -649,6 +710,29 @@
         ctx.lineWidth = 3;
         ctx.stroke();
       }
+
+      // Waving arms animation
+      ctx.strokeStyle = "#ffe5d0";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(s.x - 10, drawY - 4);
+      ctx.lineTo(s.x - 20, drawY - 16 + wave * 6);
+      ctx.moveTo(s.x + 10, drawY - 4);
+      ctx.lineTo(s.x + 20, drawY - 16 - wave * 6);
+      ctx.stroke();
+
+      // Pulsing "HELP!" callout badge
+      const badgeAlpha = 0.7 + Math.sin(state.time * 6 + s.bobOffset) * 0.3;
+      ctx.save();
+      ctx.globalAlpha = badgeAlpha;
+      ctx.fillStyle = "rgba(230, 57, 70, 0.9)";
+      ctx.fillRect(s.x - 24, drawY - 44, 48, 17);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("HELP!", s.x, drawY - 32);
+      ctx.restore();
     }
   }
 

@@ -35,13 +35,20 @@
 
   // Player rescue boat
   const player = {
-    x: 160,
+    x: 180,
     y: CANVAS_HEIGHT / 2,
+    vx: 0,
+    vy: 0,
     width: 64,
     height: 36,
-    speed: 320,
+    accel: 1200,
+    maxSpeed: 330,
+    drag: 4.5,
     angle: 0,
+    wakeTimer: 0,
   };
+
+  let wakeParticles = [];
 
   // Safe land & dock zone on the left
   const safeZone = {
@@ -134,10 +141,14 @@
 
     player.x = 180;
     player.y = CANVAS_HEIGHT / 2;
+    player.vx = 0;
+    player.vy = 0;
     player.angle = 0;
+    player.wakeTimer = 0;
 
     survivors = [];
     debrisList = [];
+    wakeParticles = [];
 
     spawnSurvivor();
     spawnSurvivor();
@@ -185,28 +196,97 @@
       state.hitCooldown = Math.max(0, state.hitCooldown - dt);
     }
 
-    // Player movement
-    let dx = 0;
-    let dy = 0;
-    if (keys.has("arrowleft") || keys.has("a")) dx -= 1;
-    if (keys.has("arrowright") || keys.has("d")) dx += 1;
-    if (keys.has("arrowup") || keys.has("w")) dy -= 1;
-    if (keys.has("arrowdown") || keys.has("s")) dy += 1;
+    // Smooth player movement with acceleration and water drag
+    let ix = 0;
+    let iy = 0;
+    if (keys.has("arrowleft") || keys.has("a")) ix -= 1;
+    if (keys.has("arrowright") || keys.has("d")) ix += 1;
+    if (keys.has("arrowup") || keys.has("w")) iy -= 1;
+    if (keys.has("arrowdown") || keys.has("s")) iy += 1;
 
-    if (dx !== 0 || dy !== 0) {
-      const length = Math.hypot(dx, dy);
-      dx /= length;
-      dy /= length;
-      player.x += dx * player.speed * dt;
-      player.y += dy * player.speed * dt;
-      player.angle = Math.atan2(dy, dx);
+    if (ix !== 0 || iy !== 0) {
+      const length = Math.hypot(ix, iy);
+      ix /= length;
+      iy /= length;
+      player.vx += ix * player.accel * dt;
+      player.vy += iy * player.accel * dt;
     }
 
-    // Keep player inside canvas bounds
+    // Apply water drag
+    const damping = Math.exp(-player.drag * dt);
+    player.vx *= damping;
+    player.vy *= damping;
+
+    // Clamp to max speed
+    const speed = Math.hypot(player.vx, player.vy);
+    if (speed > player.maxSpeed) {
+      const scale = player.maxSpeed / speed;
+      player.vx *= scale;
+      player.vy *= scale;
+    } else if (speed < 4 && ix === 0 && iy === 0) {
+      player.vx = 0;
+      player.vy = 0;
+    }
+
+    // Move boat
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    // Smoothly rotate boat toward travel direction
+    if (speed > 12) {
+      const targetAngle = Math.atan2(player.vy, player.vx);
+      let diff = targetAngle - player.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      player.angle += diff * Math.min(1, dt * 10);
+    }
+
+    // Stop cleanly at canvas boundaries
     const halfW = player.width / 2;
     const halfH = player.height / 2;
-    player.x = Math.max(halfW, Math.min(CANVAS_WIDTH - halfW, player.x));
-    player.y = Math.max(halfH, Math.min(CANVAS_HEIGHT - halfH, player.y));
+    if (player.x < halfW) {
+      player.x = halfW;
+      player.vx = 0;
+    } else if (player.x > CANVAS_WIDTH - halfW) {
+      player.x = CANVAS_WIDTH - halfW;
+      player.vx = 0;
+    }
+    if (player.y < halfH) {
+      player.y = halfH;
+      player.vy = 0;
+    } else if (player.y > CANVAS_HEIGHT - halfH) {
+      player.y = CANVAS_HEIGHT - halfH;
+      player.vy = 0;
+    }
+
+    // Emit wake foam particles when moving
+    if (speed > 30) {
+      player.wakeTimer -= dt;
+      if (player.wakeTimer <= 0) {
+        const sternX = player.x - Math.cos(player.angle) * (player.width * 0.45);
+        const sternY = player.y - Math.sin(player.angle) * (player.width * 0.45);
+        wakeParticles.push({
+          x: sternX + (Math.random() - 0.5) * 6,
+          y: sternY + (Math.random() - 0.5) * 6,
+          radius: 5 + Math.random() * 4,
+          alpha: 0.45,
+          life: 0.6,
+          maxLife: 0.6,
+        });
+        player.wakeTimer = 0.045;
+      }
+    }
+
+    // Update wake particles
+    for (let i = wakeParticles.length - 1; i >= 0; i--) {
+      const p = wakeParticles[i];
+      p.life -= dt;
+      p.radius += 26 * dt;
+      p.alpha = Math.max(0, (p.life / p.maxLife) * 0.42);
+      if (p.life <= 0) {
+        wakeParticles.splice(i, 1);
+      }
+    }
 
     // Spawning
     state.spawnTimer -= dt;
@@ -492,13 +572,36 @@
     }
   }
 
+  function drawWake() {
+    for (const p of wakeParticles) {
+      ctx.strokeStyle = `rgba(215, 240, 255, ${p.alpha})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
   function drawPlayer() {
     const blink = state.hitCooldown > 0 && Math.floor(state.time * 16) % 2 === 0;
     if (blink) return;
 
+    const speed = Math.hypot(player.vx, player.vy);
+    const bobOffset = Math.sin(state.time * (speed > 20 ? 10 : 3.5)) * (speed > 20 ? 2 : 1.5);
+    const sway = Math.sin(state.time * 8) * (speed / player.maxSpeed) * 0.04;
+
     ctx.save();
-    ctx.translate(player.x, player.y);
-    ctx.rotate(player.angle);
+    ctx.translate(player.x, player.y + bobOffset);
+    ctx.rotate(player.angle + sway);
+
+    // Subtle bow wave when moving
+    if (speed > 40) {
+      ctx.strokeStyle = `rgba(225, 245, 255, ${Math.min(0.65, speed / player.maxSpeed)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(player.width * 0.34, 0, 14, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+    }
 
     if (assets.boat.complete && assets.boat.naturalWidth > 0) {
       ctx.drawImage(assets.boat, -player.width / 2, -player.height / 2, player.width, player.height);
@@ -551,6 +654,7 @@
     drawStaticObstacles();
     drawSurvivors();
     drawDebris();
+    drawWake();
     drawPlayer();
     drawHUD();
 

@@ -49,13 +49,14 @@
 
   // Game state
   const state = {
-    mode: "title", // "title" | "playing" | "levelcomplete" | "gameover"
+    mode: "title", // "title" | "playing" | "transition" | "levelcomplete" | "gameover"
     level: 1,
     score: 0,
     rescued: 0,
     lives: 3,
     time: 0,
     timeRemaining: 90,
+    transitionTimer: 0,
     tutorialGoal: 3,
     gameOverReason: "", // "time" | "lives"
     spawnTimer: 0,
@@ -143,7 +144,11 @@
     keys.add(key);
 
     if ((key === "enter" || key === " ") && state.mode !== "playing") {
-      startGame();
+      if (state.mode === "transition") {
+        startLevel(2);
+      } else {
+        startGame();
+      }
     }
   });
 
@@ -164,18 +169,12 @@
     }
   }
 
-  function startGame() {
+  function startLevel(level) {
     state.mode = "playing";
-    state.level = 1;
-    state.score = 0;
-    state.rescued = 0;
-    state.lives = 3;
+    state.level = level;
     state.time = 0;
-    state.timeRemaining = 90;
-    state.tutorialGoal = 3;
+    state.transitionTimer = 0;
     state.gameOverReason = "";
-    state.spawnTimer = 2.5;
-    state.debrisTimer = 2.5;
     state.hitCooldown = 0;
 
     player.x = 200;
@@ -191,12 +190,34 @@
     wakeParticles = [];
     floatingMessages = [];
 
-    // Level 1 guided tutorial: simple, easy-to-reach resident placement
-    survivors.push(
-      { x: 350, y: 360, radius: 20, bobOffset: 0, waveSpeed: 4.5, pingTimer: 0 },
-      { x: 420, y: 205, radius: 20, bobOffset: 1.4, waveSpeed: 5.0, pingTimer: 0.35 },
-      { x: 640, y: 470, radius: 20, bobOffset: 2.8, waveSpeed: 4.2, pingTimer: 0.7 }
-    );
+    if (level === 1) {
+      state.score = 0;
+      state.rescued = 0;
+      state.lives = 3;
+      state.timeRemaining = 90;
+      state.tutorialGoal = 3;
+      state.spawnTimer = 999;
+      state.debrisTimer = 999;
+
+      // Level 1 guided tutorial: simple, easy-to-reach resident placement
+      survivors.push(
+        { x: 350, y: 360, radius: 20, bobOffset: 0, waveSpeed: 4.5, pingTimer: 0 },
+        { x: 420, y: 205, radius: 20, bobOffset: 1.4, waveSpeed: 5.0, pingTimer: 0.35 },
+        { x: 640, y: 470, radius: 20, bobOffset: 2.8, waveSpeed: 4.2, pingTimer: 0.7 }
+      );
+    } else {
+      // Level 2: 6 residents across the map with moving debris
+      state.timeRemaining = 75;
+      state.debrisTimer = 1.6;
+      state.spawnTimer = 999;
+      for (let i = 0; i < 6; i++) {
+        spawnSurvivor();
+      }
+    }
+  }
+
+  function startGame() {
+    startLevel(1);
   }
 
   const playerRadius = 22;
@@ -377,6 +398,14 @@
         r.x = CANVAS_WIDTH + 20;
         r.y = Math.random() * CANVAS_HEIGHT;
       }
+    }
+
+    if (state.mode === "transition") {
+      state.transitionTimer -= dt;
+      if (state.transitionTimer <= 0) {
+        startLevel(2);
+      }
+      return;
     }
 
     if (state.mode !== "playing") {
@@ -560,10 +589,15 @@
         maxLife: 1.4,
       });
 
-      // Check Level 1 tutorial completion
-      if (state.level === 1 && survivors.length === 0 && player.carrying === 0) {
+      // Check level completion
+      if (survivors.length === 0 && player.carrying === 0) {
         state.score += Math.floor(state.timeRemaining) * 5;
-        state.mode = "levelcomplete";
+        if (state.level === 1) {
+          state.mode = "transition";
+          state.transitionTimer = 2.6;
+        } else {
+          state.mode = "levelcomplete";
+        }
       }
     }
 
@@ -1249,6 +1283,12 @@
         "FLOOD RESCUE",
         "Use WASD or Arrow Keys to steer the rescue boat and save everyone.",
         "Press ENTER or SPACE to Start Level 1 (Tutorial)"
+      );
+    } else if (state.mode === "transition") {
+      drawOverlay(
+        "LEVEL 1 COMPLETE!",
+        `Score: ${state.score}  •  Time Bonus Awarded`,
+        `Loading Level 2 in ${Math.max(1, Math.ceil(state.transitionTimer))}...  (Press ENTER to skip)`
       );
     } else if (state.mode === "levelcomplete") {
       drawEndScreen(true);

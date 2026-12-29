@@ -6,6 +6,33 @@
 
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
+  const restartBtn = document.getElementById("restartBtn");
+  const playAgainBtn = document.getElementById("playAgainBtn");
+
+  function syncButtons() {
+    if (restartBtn) {
+      restartBtn.hidden = state.mode !== "playing";
+    }
+    if (playAgainBtn) {
+      const showEndBtn = state.mode === "levelcomplete" || state.mode === "gameover";
+      playAgainBtn.hidden = !showEndBtn;
+      playAgainBtn.textContent = state.mode === "gameover" ? "Try Again" : "Play Again";
+    }
+  }
+
+  if (restartBtn) {
+    restartBtn.addEventListener("click", () => {
+      startGame();
+      restartBtn.blur();
+    });
+  }
+
+  if (playAgainBtn) {
+    playAgainBtn.addEventListener("click", () => {
+      startGame();
+      playAgainBtn.blur();
+    });
+  }
 
   // Preload placeholder SVG assets (fallback drawing is used if unavailable)
   const assets = {
@@ -1238,6 +1265,7 @@
     state.lastTimestamp = timestamp;
 
     update(dt);
+    syncButtons();
     render();
     requestAnimationFrame(gameLoop);
   }

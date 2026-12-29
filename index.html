@@ -8,9 +8,15 @@
 </head>
 <body>
   <main class="game-shell">
-    <canvas id="gameCanvas" width="1280" height="720" aria-label="Flood Rescue Game Canvas">
-      Your browser does not support the HTML5 Canvas element.
-    </canvas>
+    <div class="game-stage">
+      <canvas id="gameCanvas" width="1280" height="720" aria-label="Flood Rescue Game Canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+      <div class="controls-bar" id="controlsBar">
+        <button type="button" id="restartBtn" class="game-btn">Restart</button>
+        <button type="button" id="playAgainBtn" class="game-btn game-btn-primary" hidden>Play Again</button>
+      </div>
+    </div>
   </main>
   <script src="game.js"></script>
 </body>

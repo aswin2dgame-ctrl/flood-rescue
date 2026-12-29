@@ -1128,6 +1128,78 @@
     }
   }
 
+  function drawEndScreen(isWin) {
+    ctx.save();
+    ctx.fillStyle = "rgba(7, 18, 30, 0.78)";
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    const cardW = 540;
+    const cardH = 310;
+    const cardX = (CANVAS_WIDTH - cardW) / 2;
+    const cardY = (CANVAS_HEIGHT - cardH) / 2;
+    const accent = isWin ? "#6ee7b7" : "#f87171";
+
+    ctx.fillStyle = "rgba(15, 30, 46, 0.96)";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = accent;
+    ctx.font = "bold 46px Segoe UI, sans-serif";
+    ctx.fillText(isWin ? "RESCUE COMPLETE!" : "MISSION FAILED", CANVAS_WIDTH / 2, cardY + 64);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "19px Segoe UI, sans-serif";
+    const subtitle = isWin
+      ? "Every stranded resident reached the shelter safely!"
+      : state.gameOverReason === "time"
+        ? "Time ran out before everyone was rescued."
+        : "Your rescue boat took too much damage.";
+    ctx.fillText(subtitle, CANVAS_WIDTH / 2, cardY + 102);
+
+    // Stats grid
+    const remaining = survivors.length + player.carrying;
+    const stats = isWin
+      ? [
+          { label: "LEVEL", value: `${state.level}` },
+          { label: "RESCUED", value: `${state.rescued}` },
+          { label: "TIME LEFT", value: formatTime(state.timeRemaining) },
+          { label: "SCORE", value: `${state.score}` },
+        ]
+      : [
+          { label: "LEVEL", value: `${state.level}` },
+          { label: "RESCUED", value: `${state.rescued}` },
+          { label: "REMAINING", value: `${remaining}` },
+          { label: "SCORE", value: `${state.score}` },
+        ];
+
+    const colW = cardW / stats.length;
+    for (let i = 0; i < stats.length; i++) {
+      const sx = cardX + colW * i + colW / 2;
+      ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
+      ctx.font = "bold 12px Segoe UI, sans-serif";
+      ctx.fillText(stats[i].label, sx, cardY + 166);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 26px Segoe UI, sans-serif";
+      ctx.fillText(stats[i].value, sx, cardY + 200);
+    }
+
+    ctx.fillStyle = "#9ad1f5";
+    ctx.font = "bold 20px Segoe UI, sans-serif";
+    ctx.fillText(
+      isWin ? "Press ENTER or SPACE to Play Again" : "Press ENTER or SPACE to Try Again",
+      CANVAS_WIDTH / 2,
+      cardY + 268
+    );
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
@@ -1152,21 +1224,9 @@
         "Press ENTER or SPACE to Start Level 1 (Tutorial)"
       );
     } else if (state.mode === "levelcomplete") {
-      drawOverlay(
-        "LEVEL 1 COMPLETE!",
-        `All residents rescued!  |  Score: ${state.score}  |  Time Left: ${formatTime(state.timeRemaining)}`,
-        "Press ENTER or SPACE to Replay"
-      );
+      drawEndScreen(true);
     } else if (state.mode === "gameover") {
-      const reasonText =
-        state.gameOverReason === "time"
-          ? "Time ran out before everyone was rescued."
-          : "Your rescue boat took too much damage.";
-      drawOverlay(
-        "GAME OVER",
-        `${reasonText}  |  Score: ${state.score}  |  Rescued: ${state.rescued}`,
-        "Press ENTER or SPACE to Play Again"
-      );
+      drawEndScreen(false);
     }
   }
 

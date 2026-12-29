@@ -616,12 +616,64 @@
     ctx.stroke();
 
     ctx.save();
-    ctx.translate(96, CANVAS_HEIGHT / 2);
+    ctx.translate(96, 120);
     ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = "#f0f6fc";
-    ctx.font = "bold 20px Segoe UI, sans-serif";
+    ctx.font = "bold 18px Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("SAFE LAND", 0, 0);
+    ctx.restore();
+
+    // Rescue Shelter building on safe land next to the dock
+    const shelterX = 18;
+    const shelterY = 278;
+    const shelterW = 92;
+    const shelterH = 164;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.fillRect(shelterX + 5, shelterY + 6, shelterW, shelterH);
+
+    ctx.fillStyle = "#e8f5e9";
+    ctx.fillRect(shelterX, shelterY, shelterW, shelterH);
+    ctx.strokeStyle = "#2d6a4f";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(shelterX, shelterY, shelterW, shelterH);
+
+    // Red/green rescue cross emblem on roof
+    const cx = shelterX + shelterW / 2;
+    const cy = shelterY + 62;
+    ctx.fillStyle = "#d90429";
+    ctx.fillRect(cx - 8, cy - 22, 16, 44);
+    ctx.fillRect(cx - 22, cy - 8, 44, 16);
+
+    ctx.fillStyle = "#1b4332";
+    ctx.font = "bold 14px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("RESCUE", cx, shelterY + 118);
+    ctx.fillText("SHELTER", cx, shelterY + 136);
+
+    // Highlighted drop-off zone in front of the dock
+    const dropHighlight = player.carrying > 0;
+    const dropPulse = 0.45 + Math.sin(state.time * 5) * 0.25;
+    ctx.save();
+    ctx.fillStyle = dropHighlight
+      ? `rgba(110, 231, 183, ${dropPulse * 0.55})`
+      : "rgba(110, 231, 183, 0.14)";
+    ctx.strokeStyle = dropHighlight
+      ? `rgba(110, 231, 183, ${0.7 + dropPulse * 0.3})`
+      : "rgba(167, 243, 208, 0.5)";
+    ctx.lineWidth = dropHighlight ? 3.5 : 2;
+    ctx.setLineDash([8, 6]);
+    ctx.fillRect(safeZone.width - 18, 220, 80, 280);
+    ctx.strokeRect(safeZone.width - 18, 220, 80, 280);
+    ctx.setLineDash([]);
+
+    if (dropHighlight) {
+      ctx.fillStyle = "#a7f3d0";
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("DROP OFF", safeZone.width + 22, 242);
+    }
     ctx.restore();
   }
 

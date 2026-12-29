@@ -46,9 +46,12 @@
     drag: 4.5,
     angle: 0,
     wakeTimer: 0,
+    carrying: 0,
+    capacity: 3,
   };
 
   let wakeParticles = [];
+  let floatingMessages = [];
 
   // Safe land & dock zone on the left
   const safeZone = {
@@ -145,10 +148,12 @@
     player.vy = 0;
     player.angle = 0;
     player.wakeTimer = 0;
+    player.carrying = 0;
 
     survivors = [];
     debrisList = [];
     wakeParticles = [];
+    floatingMessages = [];
 
     spawnSurvivor();
     spawnSurvivor();
@@ -451,15 +456,55 @@
       state.debrisTimer = Math.max(0.75, 1.8 - state.time * 0.015);
     }
 
-    // Check survivor rescues & update idle animation timers
+    // Check survivor pickups (auto-pickup when boat reaches them)
     for (let i = survivors.length - 1; i >= 0; i--) {
       const s = survivors[i];
       s.pingTimer = (s.pingTimer + dt * 0.9) % 1;
       const dist = Math.hypot(player.x - s.x, player.y - s.y);
       if (dist < s.radius + playerRadius + 10) {
-        survivors.splice(i, 1);
-        state.rescued += 1;
-        state.score += 100;
+        if (player.carrying < player.capacity) {
+          survivors.splice(i, 1);
+          player.carrying += 1;
+          floatingMessages.push({
+            x: player.x,
+            y: player.y - 34,
+            text: player.carrying === player.capacity ? "BOAT FULL! HEAD TO SAFE LAND" : "RESIDENT ON BOARD!",
+            color: "#6ee7b7",
+            life: 1.2,
+            maxLife: 1.2,
+          });
+        }
+      }
+    }
+
+    // Check safe zone drop-off (unload carried residents at the dock)
+    const atSafeDock =
+      player.x <= safeZone.width + 62 &&
+      player.y >= 220 &&
+      player.y <= 500;
+    if (player.carrying > 0 && atSafeDock) {
+      const dropped = player.carrying;
+      const points = dropped * 100;
+      player.carrying = 0;
+      state.rescued += dropped;
+      state.score += points;
+      floatingMessages.push({
+        x: player.x + 30,
+        y: player.y - 36,
+        text: `SAVED ${dropped}! +${points}`,
+        color: "#f4c95d",
+        life: 1.4,
+        maxLife: 1.4,
+      });
+    }
+
+    // Update floating feedback messages
+    for (let i = floatingMessages.length - 1; i >= 0; i--) {
+      const msg = floatingMessages[i];
+      msg.y -= 28 * dt;
+      msg.life -= dt;
+      if (msg.life <= 0) {
+        floatingMessages.splice(i, 1);
       }
     }
 
@@ -794,19 +839,48 @@
       ctx.fillRect(-player.width / 2, -player.height / 2, player.width, player.height);
     }
 
+    // Draw carried residents inside the boat
+    for (let i = 0; i < player.carrying; i++) {
+      const rx = -14 + i * 11;
+      const ry = i % 2 === 0 ? -4 : 4;
+      ctx.fillStyle = "#ff8c42";
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
     ctx.restore();
+  }
+
+  function drawFloatingMessages() {
+    for (const msg of floatingMessages) {
+      const alpha = Math.max(0, msg.life / msg.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "bold 16px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#0b1622";
+      ctx.fillText(msg.text, msg.x + 1, msg.y + 1);
+      ctx.fillStyle = msg.color;
+      ctx.fillText(msg.text, msg.x, msg.y);
+      ctx.restore();
+    }
   }
 
   function drawHUD() {
     ctx.fillStyle = "rgba(11, 22, 34, 0.72)";
-    ctx.fillRect(130, 18, 420, 46);
+    ctx.fillRect(160, 18, 560, 46);
 
     ctx.fillStyle = "#f0f6fc";
     ctx.font = "bold 20px Segoe UI, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(`Score: ${state.score}`, 148, 48);
-    ctx.fillText(`Rescued: ${state.rescued}`, 290, 48);
-    ctx.fillText(`Lives: ${state.lives}`, 445, 48);
+    ctx.fillText(`Score: ${state.score}`, 178, 48);
+    ctx.fillText(`Rescued: ${state.rescued}`, 318, 48);
+    ctx.fillText(`On Board: ${player.carrying}/${player.capacity}`, 468, 48);
+    ctx.fillText(`Lives: ${state.lives}`, 630, 48);
   }
 
   function drawOverlay(title, subtitle, prompt) {
@@ -840,6 +914,7 @@
     drawDebris();
     drawWake();
     drawPlayer();
+    drawFloatingMessages();
     drawHUD();
 
     if (state.mode === "title") {

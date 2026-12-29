@@ -90,6 +90,25 @@
 
   let wakeParticles = [];
   let floatingMessages = [];
+  let particles = [];
+  let hudPulse = 0;
+
+  function spawnBurst(x, y, color, count, speed = 130, size = 4.5) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+      const spd = speed * (0.45 + Math.random() * 0.75);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        size: size * (0.65 + Math.random() * 0.7),
+        color,
+        life: 0.45 + Math.random() * 0.35,
+        maxLife: 0.8,
+      });
+    }
+  }
 
   // Safe land & dock zone on the left
   const safeZone = {
@@ -242,6 +261,8 @@
     debrisList = [];
     wakeParticles = [];
     floatingMessages = [];
+    particles = [];
+    hudPulse = 0;
 
     if (level === 1) {
       state.score = 0;
@@ -542,11 +563,29 @@
     // Resolve solid collisions with buildings, flooded objects, and obstacles
     resolveSolidCollisions();
 
+    if (hudPulse > 0) {
+      hudPulse = Math.max(0, hudPulse - dt * 2.5);
+    }
+
+    // Update burst particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+      }
+    }
+
     // Activate Level 2 environmental switches & animate barriers
     if (state.level >= 2) {
       for (const sw of level2Switches) {
         if (!sw.active && Math.hypot(player.x - sw.x, player.y - sw.y) < sw.r + playerRadius + 4) {
           sw.active = true;
+          spawnBurst(sw.x, sw.y, "#6ee7b7", 14, 150, 5);
           floatingMessages.push({
             x: sw.x,
             y: sw.y - 26,
@@ -644,6 +683,8 @@
           survivors.splice(i, 1);
           player.carrying += 1;
           state.score += 25;
+          hudPulse = 1;
+          spawnBurst(s.x, s.y, "#ffd166", 12, 125, 4.5);
           floatingMessages.push({
             x: player.x,
             y: player.y - 34,
@@ -678,6 +719,9 @@
       player.carrying = 0;
       state.rescued += dropped;
       state.score += points;
+      hudPulse = 1;
+      spawnBurst(player.x, player.y, "#6ee7b7", 16, 155, 5);
+      spawnBurst(safeZone.width - 6, 360, "#f4c95d", 10, 110, 4);
       floatingMessages.push({
         x: player.x + 30,
         y: player.y - 36,
@@ -728,6 +772,8 @@
         debrisList.splice(i, 1);
         state.lives -= 1;
         state.hitCooldown = 1.2;
+        hudPulse = 1;
+        spawnBurst(player.x, player.y, "#f87171", 14, 150, 5);
 
         if (state.lives <= 0) {
           state.gameOverReason = "lives";
@@ -753,6 +799,19 @@
       ctx.beginPath();
       ctx.moveTo(r.x, r.y);
       ctx.lineTo(r.x + r.length, r.y);
+      ctx.stroke();
+    }
+
+    // Subtle wave shimmer bands
+    ctx.strokeStyle = "rgba(186, 230, 253, 0.09)";
+    ctx.lineWidth = 2;
+    for (let y = 70; y < CANVAS_HEIGHT; y += 110) {
+      ctx.beginPath();
+      for (let x = 0; x <= CANVAS_WIDTH; x += 64) {
+        const wy = y + Math.sin(x * 0.012 + state.time * 2.2 + y * 0.05) * 6;
+        if (x === 0) ctx.moveTo(x, wy);
+        else ctx.lineTo(x, wy);
+      }
       ctx.stroke();
     }
   }
@@ -1112,6 +1171,19 @@
     ctx.restore();
   }
 
+  function drawParticles() {
+    for (const p of particles) {
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawFloatingMessages() {
     for (const msg of floatingMessages) {
       const alpha = Math.max(0, msg.life / msg.maxLife);
@@ -1437,6 +1509,7 @@
     drawDebris();
     drawWake();
     drawPlayer();
+    drawParticles();
     drawFloatingMessages();
     drawTutorialGuide();
     drawHUD();

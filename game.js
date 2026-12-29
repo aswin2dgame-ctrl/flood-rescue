@@ -22,13 +22,14 @@
 
   // Game state
   const state = {
-    mode: "title", // "title" | "playing" | "gameover"
+    mode: "title", // "title" | "playing" | "levelcomplete" | "gameover"
     level: 1,
     score: 0,
     rescued: 0,
     lives: 3,
     time: 0,
-    timeRemaining: 60,
+    timeRemaining: 90,
+    tutorialGoal: 3,
     gameOverReason: "", // "time" | "lives"
     spawnTimer: 0,
     debrisTimer: 0,
@@ -143,13 +144,14 @@
     state.rescued = 0;
     state.lives = 3;
     state.time = 0;
-    state.timeRemaining = 60;
+    state.timeRemaining = 90;
+    state.tutorialGoal = 3;
     state.gameOverReason = "";
-    state.spawnTimer = 0.5;
-    state.debrisTimer = 1.0;
+    state.spawnTimer = 2.5;
+    state.debrisTimer = 2.5;
     state.hitCooldown = 0;
 
-    player.x = 180;
+    player.x = 200;
     player.y = CANVAS_HEIGHT / 2;
     player.vx = 0;
     player.vy = 0;
@@ -162,8 +164,12 @@
     wakeParticles = [];
     floatingMessages = [];
 
-    spawnSurvivor();
-    spawnSurvivor();
+    // Level 1 guided tutorial: simple, easy-to-reach resident placement
+    survivors.push(
+      { x: 350, y: 360, radius: 20, bobOffset: 0, waveSpeed: 4.5, pingTimer: 0 },
+      { x: 420, y: 205, radius: 20, bobOffset: 1.4, waveSpeed: 5.0, pingTimer: 0.35 },
+      { x: 640, y: 470, radius: 20, bobOffset: 2.8, waveSpeed: 4.2, pingTimer: 0.7 }
+    );
   }
 
   const playerRadius = 22;
@@ -461,17 +467,19 @@
       }
     }
 
-    // Spawning
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0 && survivors.length < 5) {
-      spawnSurvivor();
-      state.spawnTimer = 2.6;
-    }
+    // Spawning (Level 1 tutorial keeps obstacles minimal and residents fixed)
+    if (state.level > 1) {
+      state.spawnTimer -= dt;
+      if (state.spawnTimer <= 0 && survivors.length < 5) {
+        spawnSurvivor();
+        state.spawnTimer = 2.6;
+      }
 
-    state.debrisTimer -= dt;
-    if (state.debrisTimer <= 0) {
-      spawnDebris();
-      state.debrisTimer = Math.max(0.75, 1.8 - state.time * 0.015);
+      state.debrisTimer -= dt;
+      if (state.debrisTimer <= 0) {
+        spawnDebris();
+        state.debrisTimer = Math.max(0.75, 1.8 - state.time * 0.015);
+      }
     }
 
     // Check survivor pickups (auto-pickup when boat reaches them)
@@ -524,6 +532,12 @@
         life: 1.4,
         maxLife: 1.4,
       });
+
+      // Check Level 1 tutorial completion
+      if (state.level === 1 && survivors.length === 0 && player.carrying === 0) {
+        state.score += Math.floor(state.timeRemaining) * 5;
+        state.mode = "levelcomplete";
+      }
     }
 
     // Update floating feedback messages
@@ -1040,6 +1054,80 @@
     ctx.fillText(prompt, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 64);
   }
 
+  function drawTutorialGuide() {
+    if (state.mode !== "playing" || state.level !== 1) return;
+
+    const pulse = 0.65 + Math.sin(state.time * 5) * 0.35;
+    let tip = "";
+    let targetX = null;
+    let targetY = null;
+
+    if (player.carrying === 0 && survivors.length > 0) {
+      // Point to nearest waiting resident
+      let nearest = survivors[0];
+      let bestDist = Infinity;
+      for (const s of survivors) {
+        const d = Math.hypot(s.x - player.x, s.y - player.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = s;
+        }
+      }
+      tip = "TUTORIAL  •  Use WASD / Arrow Keys to reach the waving resident";
+      targetX = nearest.x;
+      targetY = nearest.y;
+    } else if (player.carrying > 0) {
+      tip = "TUTORIAL  •  Carry residents back to the glowing RESCUE SHELTER dock";
+      targetX = safeZone.width + 20;
+      targetY = 360;
+    }
+
+    // Bottom instruction banner
+    if (tip) {
+      ctx.save();
+      ctx.fillStyle = "rgba(11, 22, 34, 0.86)";
+      ctx.strokeStyle = "rgba(110, 231, 183, 0.65)";
+      ctx.lineWidth = 1.5;
+      const bw = 640;
+      const bh = 38;
+      const bx = (CANVAS_WIDTH - bw) / 2;
+      const by = CANVAS_HEIGHT - 54;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#e8f5e9";
+      ctx.font = "bold 16px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tip, CANVAS_WIDTH / 2, by + 24);
+      ctx.restore();
+    }
+
+    // Animated guide arrow near target
+    if (targetX !== null && targetY !== null) {
+      const dist = Math.hypot(targetX - player.x, targetY - player.y);
+      if (dist > 60) {
+        const angle = Math.atan2(targetY - player.y, targetX - player.x);
+        const ax = player.x + Math.cos(angle) * 58;
+        const ay = player.y + Math.sin(angle) * 58;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(angle);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = player.carrying > 0 ? "#6ee7b7" : "#fcd34d";
+        ctx.beginPath();
+        ctx.moveTo(12, 0);
+        ctx.lineTo(-8, -8);
+        ctx.lineTo(-4, 0);
+        ctx.lineTo(-8, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
@@ -1054,13 +1142,20 @@
     drawWake();
     drawPlayer();
     drawFloatingMessages();
+    drawTutorialGuide();
     drawHUD();
 
     if (state.mode === "title") {
       drawOverlay(
         "FLOOD RESCUE",
-        "Use WASD or Arrow Keys to steer the rescue boat and avoid debris.",
-        "Press ENTER or SPACE to Start"
+        "Use WASD or Arrow Keys to steer the rescue boat and save everyone.",
+        "Press ENTER or SPACE to Start Level 1 (Tutorial)"
+      );
+    } else if (state.mode === "levelcomplete") {
+      drawOverlay(
+        "LEVEL 1 COMPLETE!",
+        `All residents rescued!  |  Score: ${state.score}  |  Time Left: ${formatTime(state.timeRemaining)}`,
+        "Press ENTER or SPACE to Replay"
       );
     } else if (state.mode === "gameover") {
       const reasonText =
